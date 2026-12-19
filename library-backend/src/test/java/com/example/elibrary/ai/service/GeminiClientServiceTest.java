@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
@@ -159,7 +160,9 @@ class GeminiClientServiceTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("x-goog-api-key", TEST_API_KEY))
                 .andExpect(content().string(containsString("\"temperature\":0.2")))
-                .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_OCTET_STREAM));
+                .andRespond(withSuccess(
+                        geminiJson.getBytes(StandardCharsets.UTF_8),
+                        MediaType.APPLICATION_OCTET_STREAM));
 
         String answer = geminiClientService.generateAnswer(
                 "Chỉ trả lời theo ngữ cảnh.",

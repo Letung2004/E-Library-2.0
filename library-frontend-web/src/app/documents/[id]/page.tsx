@@ -27,7 +27,10 @@ import {
   getDownloadUrl,
 } from "@/lib/document-url";
 import { DocumentAiChatPanel } from "@/components/features/documents/document-ai-chat";
-import { DocumentViewer } from "@/components/features/documents/document-viewer";
+import {
+  DocumentViewer,
+  type PdfPageJump,
+} from "@/components/features/documents/document-viewer";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +53,7 @@ export default function DocumentDetailPage() {
   const [rightPaneMode, setRightPaneMode] = useState<"viewer" | "ai" | "split">(
     "viewer"
   );
-  const [targetPage, setTargetPage] = useState<number | null>(null);
+  const [targetPage, setTargetPage] = useState<PdfPageJump | null>(null);
 
   const viewerRef = useRef<HTMLDivElement | null>(null);
 
@@ -66,6 +69,7 @@ export default function DocumentDetailPage() {
     setNotFound(false);
     setLoadError(null);
     setImgError(false);
+    setTargetPage(null);
 
     try {
       const { data } = await documentApi.getDocumentById(documentId);
@@ -122,8 +126,15 @@ export default function DocumentDetailPage() {
   };
 
   const handleSelectCitationPage = (pageNumber: number) => {
-    setTargetPage(pageNumber);
-    if (rightPaneMode === "ai") {
+    setTargetPage((prev) => ({
+      page: pageNumber,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    const isBelowSm =
+      typeof window !== "undefined" && window.innerWidth < 640;
+    if (isBelowSm) {
+      setRightPaneMode("viewer");
+    } else if (rightPaneMode === "ai") {
       setRightPaneMode("split");
     }
     viewerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -394,7 +405,7 @@ export default function DocumentDetailPage() {
 
               {targetPage && (
                 <span className="text-xs font-medium text-indigo-600">
-                  Đang mở trích dẫn tại Trang {targetPage}
+                  Đang mở trích dẫn tại Trang {targetPage.page}
                 </span>
               )}
             </div>
@@ -422,21 +433,21 @@ export default function DocumentDetailPage() {
               </div>
             )}
 
-            {isPdfFile &&
-              (rightPaneMode === "ai" || rightPaneMode === "split") && (
-                <div
-                  className={cn(
-                    rightPaneMode === "split" && "xl:col-span-5"
-                  )}
-                >
-                  <DocumentAiChatPanel
-                    documentId={document.documentId}
-                    documentTitle={document.title}
-                    isPdfFile={isPdfFile}
-                    onSelectPage={handleSelectCitationPage}
-                  />
-                </div>
-              )}
+            {isPdfFile && (
+              <div
+                className={cn(
+                  rightPaneMode === "viewer" && "hidden",
+                  rightPaneMode === "split" && "xl:col-span-5"
+                )}
+              >
+                <DocumentAiChatPanel
+                  documentId={document.documentId}
+                  documentTitle={document.title}
+                  isPdfFile={isPdfFile}
+                  onSelectPage={handleSelectCitationPage}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>

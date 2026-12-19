@@ -9,7 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { LoginRequest, UserDto } from "@/types";
 import { authApi } from "@/services/auth.api";
@@ -44,11 +44,18 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
   const [user, setUser] = useState<UserDto | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [isServerVerified, setIsServerVerified] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
   const forceLogoutHandledRef = useRef(false);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   const refreshFavorites = useCallback(async () => {
     try {
@@ -64,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!currentToken) {
       setUser(null);
       setToken(null);
+      setIsServerVerified(false);
       setFavoriteIds(new Set());
       return null;
     }
@@ -72,9 +80,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data } = await userApi.getMe(true);
       setUser(data);
       setToken(currentToken);
+      setIsServerVerified(true);
       setCachedUser(data);
       return data;
     } catch (error) {
+      setIsServerVerified(false);
       if (
         error instanceof ApiError &&
         (error.status === 401 || error.status === 403)
@@ -134,10 +144,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearAuthStorage();
       setUser(null);
       setToken(null);
+      setIsServerVerified(false);
       setFavoriteIds(new Set());
       toast.error(message);
 
-      router.replace(`/login?reason=${reason}`);
+      const currentPath = pathnameRef.current;
+      const redirectParam =
+        currentPath &&
+        !currentPath.startsWith("/login") &&
+        !currentPath.startsWith("/register")
+          ? `&redirect=${encodeURIComponent(currentPath)}`
+          : "";
+      router.replace(`/login?reason=${reason}${redirectParam}`);
 
       window.setTimeout(() => {
         forceLogoutHandledRef.current = false;
@@ -160,7 +178,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const { data: profile } = await userApi.getMe(true);
         resolvedUser = profile;
+        setIsServerVerified(true);
+        setCachedUser(profile);
       } catch {
+        setIsServerVerified(false);
         resolvedUser = {
           userId: 0,
           username: authData.username,
@@ -172,7 +193,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setUser(resolvedUser);
-      setCachedUser(resolvedUser);
       await refreshFavorites();
       return resolvedUser;
     },
@@ -184,6 +204,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearAuthStorage();
       setUser(null);
       setToken(null);
+      setIsServerVerified(false);
       setFavoriteIds(new Set());
       if (showToast) {
         toast.success("Đã đăng xuất thành công");
@@ -202,7 +223,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (documentId: number): Promise<boolean> => {
       if (!user) {
         toast.info("Vui lòng đăng nhập để lưu tài liệu yêu thích");
-        router.push("/login");
+        const redirectParam =
+          pathname &&
+          !pathname.startsWith("/login") &&
+          !pathname.startsWith("/register")
+            ? `?redirect=${encodeURIComponent(pathname)}`
+            : "";
+        router.push(`/login${redirectParam}`);
         return false;
       }
 
@@ -247,7 +274,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return currentlyFavorited;
       }
     },
-    [user, favoriteIds, router]
+    [user, favoriteIds, router, pathname]
   );
 
   const value = useMemo<AuthContextValue>(
@@ -256,7 +283,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       token,
       isLoading,
       isAuthenticated: Boolean(user && token),
-      isAdmin: user?.role === "QUAN_TRI_VIEN",
+      isAdmin: isServerVerified && user?.role === "QUAN_TRI_VIEN",
       favoriteIds,
       login,
       logout,
@@ -268,6 +295,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       user,
       token,
+      isServerVerified,
       isLoading,
       favoriteIds,
       login,

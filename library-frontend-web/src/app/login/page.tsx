@@ -26,6 +26,15 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+function isSafeInternalPath(path: string | null): path is string {
+  if (!path) return false;
+  return (
+    path.startsWith("/") &&
+    !path.startsWith("//") &&
+    !path.startsWith("/\\")
+  );
+}
+
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -68,7 +77,7 @@ function LoginFormContent() {
       toast.success(
         `Chào mừng trở lại, ${user.fullName || user.username}!`
       );
-      if (redirect && redirect.startsWith("/")) {
+      if (isSafeInternalPath(redirect)) {
         router.replace(redirect);
       } else if (user.role === "QUAN_TRI_VIEN") {
         router.replace("/admin");

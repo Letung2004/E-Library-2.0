@@ -65,7 +65,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleRequestBindingErrors(Exception ex,
                                                                     HttpServletRequest request) {
         log.warn("Request binding/constraint error [{}]: {}", request.getRequestURI(), ex.getMessage());
-        return buildErrorResponse(HttpStatus.BAD_REQUEST, "Bad Request", "Dữ liệu yêu cầu không hợp lệ: " + ex.getMessage(), request);
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, "Bad Request",
+                "Dữ liệu yêu cầu không hợp lệ hoặc sai định dạng", request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

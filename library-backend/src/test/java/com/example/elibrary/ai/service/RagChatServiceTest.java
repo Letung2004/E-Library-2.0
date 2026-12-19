@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -287,5 +288,49 @@ class RagChatServiceTest {
 
         assertEquals(12, response.getCitations().get(1).getPageNumber());
         assertEquals(0.7654, response.getCitations().get(1).getScore(), 1e-6);
+    }
+
+    @Test
+    @DisplayName("ingestDocument chặn gọi trùng đồng thời cùng documentId bằng 409 Conflict và giải phóng khóa trong finally")
+    void ingestDocument_ConcurrentSameDocumentId_ThrowsConflict409AndReleasesLockInFinally() {
+        Document pdfDoc = Document.builder()
+                .documentId(77)
+                .title("Sách kiểm thử đồng thời")
+                .filePath("uuid_concurrent.pdf")
+                .build();
+
+        Resource dummyResource = new ByteArrayResource("pdf-bytes".getBytes());
+        List<PdfTextExtractorService.PageContent> pages = List.of(
+                new PdfTextExtractorService.PageContent(1, "Nội dung trang 1"));
+        DocumentChunk chunk = DocumentChunk.builder()
+                .chunkId("doc-77-p1-c0").documentId(77).pageNumber(1).chunkIndex(0)
+                .content("Nội dung trang 1").build();
+
+        when(documentService.findById(77)).thenReturn(pdfDoc);
+        when(fileStorageService.loadFileAsResource("uuid_concurrent.pdf")).thenReturn(dummyResource);
+        when(pdfTextExtractorService.extractPages(dummyResource)).thenReturn(pages);
+        when(textChunkerService.chunkPages(77, pages)).thenReturn(List.of(chunk));
+        when(geminiClientService.getEmbeddingModelName()).thenReturn("gemini-embedding-001");
+
+        // Khi luồng 1 đang ở giữa bước gọi Gemini Embedding, giả lập luồng 2 gọi ingest cùng documentId = 77
+        when(geminiClientService.embedDocumentsBatch(List.of("Nội dung trang 1")))
+                .thenAnswer(invocation -> {
+                    assertThrows(ResourceConflictException.class,
+                            () -> ragChatService.ingestDocument(77),
+                            "Luồng thứ 2 gọi trùng documentId đang ingest phải bị chặn ngay bằng 409 Conflict");
+                    return List.of(new double[]{0.5, 0.5});
+                });
+
+        IngestResponse firstRun = ragChatService.ingestDocument(77);
+        assertNotNull(firstRun);
+        assertEquals(77, firstRun.getDocumentId());
+
+        // Sau khi luồng 1 kết thúc (finally đã mở khóa), gọi re-index lại cho documentId = 77 phải chạy bình thường
+        doReturn(List.of(new double[]{0.6, 0.4}))
+                .when(geminiClientService)
+                .embedDocumentsBatch(List.of("Nội dung trang 1"));
+        IngestResponse secondRun = ragChatService.ingestDocument(77);
+        assertNotNull(secondRun);
+        assertEquals(1, secondRun.getTotalChunks());
     }
 }

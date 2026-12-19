@@ -66,7 +66,7 @@ export function getDocumentMediaKind(
 
   if (ext === "pdf") return "pdf";
   if (["jpg", "jpeg", "png", "gif", "webp"].includes(ext)) return "image";
-  if (["txt", "html", "htm"].includes(ext)) return "text";
+  if (ext === "txt") return "text";
   if (["doc", "docx", "xls", "xlsx", "ppt", "pptx"].includes(ext)) {
     return "office";
   }

@@ -14,6 +14,30 @@ export interface ForceLogoutDetail {
 
 const isBrowser = () => typeof window !== "undefined";
 
+const VALID_ROLES: ReadonlySet<string> = new Set(["QUAN_TRI_VIEN", "DOC_GIA"]);
+const VALID_STATUSES: ReadonlySet<string> = new Set([
+  "ACTIVE",
+  "INACTIVE",
+  "BLOCKED",
+]);
+
+export function isValidUserDto(value: unknown): value is UserDto {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.userId === "number" &&
+    Number.isFinite(candidate.userId) &&
+    typeof candidate.username === "string" &&
+    candidate.username.trim().length > 0 &&
+    typeof candidate.email === "string" &&
+    (candidate.fullName === null || typeof candidate.fullName === "string") &&
+    typeof candidate.role === "string" &&
+    VALID_ROLES.has(candidate.role) &&
+    typeof candidate.status === "string" &&
+    VALID_STATUSES.has(candidate.status)
+  );
+}
+
 export function getAccessToken(): string | null {
   if (!isBrowser()) return null;
   try {
@@ -37,8 +61,18 @@ export function getCachedUser(): UserDto | null {
   try {
     const raw = window.localStorage.getItem(USER_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as UserDto;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidUserDto(parsed)) {
+      window.localStorage.removeItem(USER_KEY);
+      return null;
+    }
+    return parsed;
   } catch {
+    try {
+      window.localStorage.removeItem(USER_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     return null;
   }
 }

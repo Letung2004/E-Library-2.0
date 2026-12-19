@@ -18,10 +18,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+export interface PdfPageJump {
+  page: number;
+  nonce: number;
+}
+
 interface DocumentViewerProps {
   title: string;
   fileUrl: string | null;
-  targetPage?: number | null;
+  targetPage?: PdfPageJump | null;
 }
 
 export function DocumentViewer({
@@ -34,10 +39,15 @@ export function DocumentViewer({
   const downloadUrl = getDownloadUrl(fileUrl);
   const mediaKind = getDocumentMediaKind(fileUrl);
 
+  const pageNumber = targetPage?.page ?? 0;
+  const pageNonce = targetPage?.nonce ?? 0;
+
   const iframeSrc =
-    mediaKind === "pdf" && inlineUrl && targetPage && targetPage > 0
-      ? `${inlineUrl}#page=${targetPage}`
+    mediaKind === "pdf" && inlineUrl && pageNumber > 0
+      ? `${inlineUrl}#page=${pageNumber}`
       : inlineUrl;
+
+  const iframeKey = `${inlineUrl ?? "empty"}-${pageNumber}-${pageNonce}`;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [frameLoading, setFrameLoading] = useState(true);
@@ -45,7 +55,7 @@ export function DocumentViewer({
 
   useEffect(() => {
     setFrameLoading(true);
-  }, [inlineUrl]);
+  }, [inlineUrl, pageNumber, pageNonce]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -99,8 +109,7 @@ export function DocumentViewer({
     );
   }
 
-  const canPreviewInline =
-    mediaKind === "pdf" || mediaKind === "text" || mediaKind === "image";
+  const canPreviewInline = mediaKind === "pdf" || mediaKind === "image";
 
   return (
     <div
@@ -162,7 +171,7 @@ export function DocumentViewer({
       </div>
 
       {/* Viewer Canvas */}
-      {mediaKind === "pdf" || mediaKind === "text" ? (
+      {mediaKind === "pdf" ? (
         <div
           className={cn(
             "relative w-full bg-slate-100",
@@ -176,6 +185,7 @@ export function DocumentViewer({
             </div>
           )}
           <iframe
+            key={iframeKey}
             src={iframeSrc ?? undefined}
             title={`Xem tài liệu: ${title}`}
             onLoad={() => setFrameLoading(false)}

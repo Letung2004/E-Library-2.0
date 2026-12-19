@@ -5,11 +5,14 @@ import com.example.elibrary.ai.dto.DocumentChunk;
 import com.example.elibrary.ai.dto.DocumentVectorIndex;
 import com.example.elibrary.common.exception.BadRequestException;
 import com.example.elibrary.common.exception.FileStorageException;
+import com.example.elibrary.document.event.DocumentDeletedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
@@ -171,6 +174,16 @@ public class VectorStoreService {
                 return false;
             }
         }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onDocumentDeleted(DocumentDeletedEvent event) {
+        if (event == null || event.documentId() == null) {
+            return;
+        }
+        boolean removed = deleteIndex(event.documentId());
+        log.info("Processed DocumentDeletedEvent for document ID {}: vector index removed={}",
+                event.documentId(), removed);
     }
 
     public List<ScoredChunk> searchTopK(Integer documentId,

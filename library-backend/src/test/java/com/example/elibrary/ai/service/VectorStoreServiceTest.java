@@ -2,6 +2,7 @@ package com.example.elibrary.ai.service;
 
 import com.example.elibrary.ai.dto.DocumentChunk;
 import com.example.elibrary.ai.dto.DocumentVectorIndex;
+import com.example.elibrary.document.event.DocumentDeletedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -175,5 +176,24 @@ class VectorStoreServiceTest {
         assertFalse(store.isIndexed(88));
         assertTrue(store.getIndex(88).isEmpty());
         assertFalse(Files.exists(tempDir.resolve("doc-88.json")));
+    }
+
+    @Test
+    @DisplayName("onDocumentDeleted tự động dọn sạch chỉ mục AI khi nhận sự kiện xóa tài liệu")
+    void onDocumentDeleted_RemovesVectorIndexForDeletedDocument() {
+        VectorStoreService store = new VectorStoreService(tempDir, new ObjectMapper());
+        store.saveIndex(DocumentVectorIndex.builder()
+                .documentId(99)
+                .filePath("event_deleted.pdf")
+                .totalPages(1)
+                .chunks(List.of())
+                .build());
+
+        assertTrue(store.isIndexed(99));
+
+        store.onDocumentDeleted(new DocumentDeletedEvent(99));
+
+        assertFalse(store.isIndexed(99));
+        assertFalse(Files.exists(tempDir.resolve("doc-99.json")));
     }
 }

@@ -20,6 +20,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -220,19 +221,27 @@ public class GeminiClientService {
     }
 
     private <T> T postJsonAndParse(URI endpointUri, Object requestPayload, Class<T> responseType) {
-        String rawBody = executeGeminiCall("POST", endpointUri, () ->
+        byte[] rawBytes = executeGeminiCall("POST", endpointUri, () ->
                 geminiRestClient.post()
                         .uri(endpointUri)
                         .header(API_KEY_HEADER, getTrimmedApiKey())
                         .body(requestPayload)
                         .retrieve()
-                        .body(String.class));
+                        .body(byte[].class));
 
-        if (!StringUtils.hasText(rawBody)) {
+        if (rawBytes == null || rawBytes.length == 0) {
             log.error("Gemini API returned empty body [POST {}]", endpointUri);
             throw new AiServiceException(
                     HttpStatus.BAD_GATEWAY,
                     "Dịch vụ Gemini AI trả về phản hồi rỗng (có thể do ngắt kết nối hoặc hết thời gian chờ).");
+        }
+
+        String rawBody = new String(rawBytes, StandardCharsets.UTF_8);
+        if (!StringUtils.hasText(rawBody)) {
+            log.error("Gemini API returned blank body [POST {}]", endpointUri);
+            throw new AiServiceException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Dịch vụ Gemini AI trả về phản hồi rỗng.");
         }
 
         try {

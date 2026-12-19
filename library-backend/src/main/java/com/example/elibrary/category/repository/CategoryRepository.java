@@ -26,8 +26,7 @@ public interface CategoryRepository extends JpaRepository<Category, Integer> {
      */
     @Query("SELECT new com.example.elibrary.report.dto.CategoryDocumentCountDto(c.categoryName, COUNT(d.id)) " +
             "FROM Category c LEFT JOIN c.documents d " +
-            // Thêm điều kiện WHERE, chỉ áp dụng nếu startDate và endDate không null
-            "WHERE (:startDate IS NULL OR d.createdAt >= :startDate) " +
+            "ON (:startDate IS NULL OR d.createdAt >= :startDate) " +
             "AND (:endDate IS NULL OR d.createdAt <= :endDate) " +
             "GROUP BY c.categoryName " +
             "ORDER BY COUNT(d.id) DESC")

@@ -8,6 +8,7 @@ import com.example.elibrary.common.storage.FileStorageService;
 import com.example.elibrary.document.dto.DocumentCreateRequest;
 import com.example.elibrary.document.dto.DocumentDto;
 import com.example.elibrary.document.dto.DocumentUpdateRequest;
+import com.example.elibrary.document.event.DocumentDeletedEvent;
 import com.example.elibrary.document.mapper.DocumentMapper;
 import com.example.elibrary.document.model.Document;
 import com.example.elibrary.document.repository.DocumentRepository;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -61,6 +63,9 @@ class DocumentServiceTest {
 
     @Mock
     private FileStorageService fileStorageService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private DocumentService documentService;
@@ -152,6 +157,7 @@ class DocumentServiceTest {
         verify(documentRepository).delete(doc);
         verify(fileStorageService).deleteFile("uuid_clean_arch.pdf");
         verify(fileStorageService).deleteFile("uuid_clean_arch_cover.jpg");
+        verify(eventPublisher).publishEvent(new DocumentDeletedEvent(5));
     }
 
     @Test
@@ -170,6 +176,7 @@ class DocumentServiceTest {
 
         verify(documentRepository).delete(doc);
         verify(fileStorageService).deleteFile("uuid_nocover.pdf");
+        verify(eventPublisher).publishEvent(new DocumentDeletedEvent(6));
     }
 
     @Test

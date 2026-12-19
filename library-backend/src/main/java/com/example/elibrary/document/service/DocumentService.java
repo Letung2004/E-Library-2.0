@@ -8,6 +8,7 @@ import com.example.elibrary.common.storage.FileStorageService;
 import com.example.elibrary.document.dto.DocumentCreateRequest;
 import com.example.elibrary.document.dto.DocumentDto;
 import com.example.elibrary.document.dto.DocumentUpdateRequest;
+import com.example.elibrary.document.event.DocumentDeletedEvent;
 import com.example.elibrary.document.mapper.DocumentMapper;
 import com.example.elibrary.document.model.Document;
 import com.example.elibrary.document.repository.DocumentRepository;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -44,6 +46,7 @@ public class DocumentService {
     private final UserRepository userRepository;
     private final FavoriteDocumentRepository favoriteRepository;
     private final FileStorageService fileStorageService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     @CacheEvict(value = { "documents", "dashboardStats", "reports" }, allEntries = true)
@@ -181,6 +184,10 @@ public class DocumentService {
         }
         if (StringUtils.hasText(coverImage)) {
             fileStorageService.deleteFile(coverImage);
+        }
+
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new DocumentDeletedEvent(id));
         }
 
         log.info("Document deleted successfully: {}", id);

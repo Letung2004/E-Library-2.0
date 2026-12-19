@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @RequiredArgsConstructor
@@ -49,6 +51,7 @@ public class RagChatService {
     private final GeminiClientService geminiClientService;
     private final VectorStoreService vectorStoreService;
     private final GeminiProperties properties;
+    private final Set<Integer> ingestingDocumentIds = ConcurrentHashMap.newKeySet();
 
     public IndexStatusResponse getIndexStatus(Integer documentId) {
         Document doc = documentService.findById(documentId);
@@ -71,53 +74,65 @@ public class RagChatService {
     }
 
     public IngestResponse ingestDocument(Integer documentId) {
-        log.info("Starting AI RAG ingestion for document ID: {}", documentId);
-        geminiClientService.requireApiKey();
-
-        Document doc = documentService.findById(documentId);
-        validatePdfSupported(doc);
-
-        Resource pdfResource = fileStorageService.loadFileAsResource(doc.getFilePath());
-        List<PdfTextExtractorService.PageContent> pages = pdfTextExtractorService.extractPages(pdfResource);
-        List<DocumentChunk> chunks = textChunkerService.chunkPages(documentId, pages);
-
-        if (chunks.isEmpty()) {
-            throw new BadRequestException("Không trích xuất được đoạn văn bản hợp lệ nào từ tệp PDF");
+        if (documentId == null) {
+            throw new BadRequestException("ID tài liệu không được để trống");
+        }
+        if (!ingestingDocumentIds.add(documentId)) {
+            throw new ResourceConflictException(
+                    "Tài liệu này đang được lập chỉ mục AI bởi một tiến trình khác. Vui lòng chờ hoàn tất.");
         }
 
-        List<String> chunkTexts = chunks.stream()
-                .map(DocumentChunk::getContent)
-                .toList();
-        List<double[]> embeddings = geminiClientService.embedDocumentsBatch(chunkTexts);
+        try {
+            log.info("Starting AI RAG ingestion for document ID: {}", documentId);
+            geminiClientService.requireApiKey();
 
-        for (int i = 0; i < chunks.size(); i++) {
-            chunks.get(i).setEmbedding(embeddings.get(i));
+            Document doc = documentService.findById(documentId);
+            validatePdfSupported(doc);
+
+            Resource pdfResource = fileStorageService.loadFileAsResource(doc.getFilePath());
+            List<PdfTextExtractorService.PageContent> pages = pdfTextExtractorService.extractPages(pdfResource);
+            List<DocumentChunk> chunks = textChunkerService.chunkPages(documentId, pages);
+
+            if (chunks.isEmpty()) {
+                throw new BadRequestException("Không trích xuất được đoạn văn bản hợp lệ nào từ tệp PDF");
+            }
+
+            List<String> chunkTexts = chunks.stream()
+                    .map(DocumentChunk::getContent)
+                    .toList();
+            List<double[]> embeddings = geminiClientService.embedDocumentsBatch(chunkTexts);
+
+            for (int i = 0; i < chunks.size(); i++) {
+                chunks.get(i).setEmbedding(embeddings.get(i));
+            }
+
+            String embeddingModel = geminiClientService.getEmbeddingModelName();
+            LocalDateTime indexedAt = LocalDateTime.now();
+
+            DocumentVectorIndex vectorIndex = DocumentVectorIndex.builder()
+                    .documentId(doc.getDocumentId())
+                    .filePath(doc.getFilePath())
+                    .embeddingModel(embeddingModel)
+                    .totalPages(pages.size())
+                    .indexedAt(indexedAt)
+                    .chunks(chunks)
+                    .build();
+
+            vectorStoreService.saveIndex(vectorIndex);
+            log.info("Completed AI RAG ingestion for document ID: {} ({} pages, {} chunks)",
+                    documentId, pages.size(), chunks.size());
+
+            return IngestResponse.builder()
+                    .documentId(doc.getDocumentId())
+                    .documentTitle(doc.getTitle())
+                    .totalPages(pages.size())
+                    .totalChunks(chunks.size())
+                    .embeddingModel(embeddingModel)
+                    .indexedAt(indexedAt)
+                    .build();
+        } finally {
+            ingestingDocumentIds.remove(documentId);
         }
-
-        String embeddingModel = geminiClientService.getEmbeddingModelName();
-        LocalDateTime indexedAt = LocalDateTime.now();
-
-        DocumentVectorIndex vectorIndex = DocumentVectorIndex.builder()
-                .documentId(doc.getDocumentId())
-                .filePath(doc.getFilePath())
-                .embeddingModel(embeddingModel)
-                .totalPages(pages.size())
-                .indexedAt(indexedAt)
-                .chunks(chunks)
-                .build();
-
-        vectorStoreService.saveIndex(vectorIndex);
-        log.info("Completed AI RAG ingestion for document ID: {} ({} pages, {} chunks)",
-                documentId, pages.size(), chunks.size());
-
-        return IngestResponse.builder()
-                .documentId(doc.getDocumentId())
-                .documentTitle(doc.getTitle())
-                .totalPages(pages.size())
-                .totalChunks(chunks.size())
-                .embeddingModel(embeddingModel)
-                .indexedAt(indexedAt)
-                .build();
     }
 
     public ChatResponse chatWithDocument(Integer documentId, ChatRequest request) {

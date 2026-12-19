@@ -31,9 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/documents")
@@ -81,19 +79,7 @@ public class DocumentController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
                 .header("Accept-Ranges", "bytes")
-                .header("Access-Control-Allow-Origin", "*")
-                .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-                .header("Access-Control-Allow-Headers", "Content-Type, Range")
                 .body(resource);
-    }
-
-    @GetMapping("/preview/{fileName:.+}")
-    public ResponseEntity<String> previewFile(@PathVariable String fileName) {
-        log.info("Previewing file: {}", fileName);
-        String html = generatePreviewHtml(fileName);
-        return ResponseEntity.ok()
-                .contentType(MediaType.TEXT_HTML)
-                .body(html);
     }
 
     @GetMapping("/search")
@@ -162,31 +148,6 @@ public class DocumentController {
             case "ppt" -> "application/vnd.ms-powerpoint";
             case "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation";
             default -> "application/octet-stream";
-        };
-    }
-
-    private String generatePreviewHtml(String fileName) {
-        int dotIndex = fileName.lastIndexOf(".");
-        String extension = dotIndex != -1 ? fileName.substring(dotIndex + 1).toLowerCase() : "";
-        String fileUrl = (RequestContextHolder.getRequestAttributes() != null)
-                ? ServletUriComponentsBuilder.fromCurrentContextPath()
-                        .path("/documents/view/")
-                        .path(fileName)
-                        .toUriString()
-                : "/api/documents/view/" + fileName;
-
-        String baseStyle = "margin:0; padding:0;";
-        String iframeStyle = "border:none; position:absolute; top:0; left:0; width:100vw; height:100vh;";
-
-        return switch (extension) {
-            case "jpg", "jpeg", "png", "gif", "webp" -> String.format(
-                    "<!DOCTYPE html><html><head><title>Image Viewer</title></head><body style='%s display:flex; justify-content:center; align-items:center; height:100vh; background:#f0f0f0;'>"
-                            + "<img src='%s' style='max-width:100%%; max-height:100%%; object-fit:contain;' /></body></html>",
-                    baseStyle, fileUrl);
-            default -> String.format(
-                    "<!DOCTYPE html><html><head><title>Document Viewer</title></head><body style='%s'>"
-                            + "<iframe src='%s' width='100%%' height='100%%' style='%s'></iframe></body></html>",
-                    baseStyle, fileUrl, iframeStyle);
         };
     }
 }

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   BookOpen,
@@ -113,6 +114,10 @@ export function DocumentAiChatPanel({
   className,
 }: DocumentAiChatPanelProps) {
   const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
+  const pathname = usePathname();
+  const loginRedirectHref = `/login?redirect=${encodeURIComponent(
+    pathname || `/documents/${documentId}`
+  )}`;
 
   const [status, setStatus] = useState<AiIndexStatusResponse | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
@@ -123,7 +128,8 @@ export function DocumentAiChatPanel({
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeDocIdRef = useRef(documentId);
 
   const loadStatus = useCallback(async () => {
     if (!isPdfFile || !isAuthenticated) {
@@ -149,6 +155,7 @@ export function DocumentAiChatPanel({
   }, [documentId, isPdfFile, isAuthenticated]);
 
   useEffect(() => {
+    activeDocIdRef.current = documentId;
     setMessages([]);
     setQuestion("");
   }, [documentId]);
@@ -160,7 +167,12 @@ export function DocumentAiChatPanel({
   }, [authLoading, loadStatus]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const container = chatContainerRef.current;
+    if (!container) return;
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: "smooth",
+    });
   }, [messages, sending]);
 
   const handleIngest = async () => {
@@ -196,6 +208,9 @@ export function DocumentAiChatPanel({
     const trimmed = (rawQuestion ?? question).trim();
     if (!trimmed || sending) return;
 
+    const requestDocId = documentId;
+    const fromComposer = rawQuestion === undefined;
+
     const userMsg: ChatMessageItem = {
       id: `user-${Date.now()}`,
       role: "user",
@@ -204,15 +219,16 @@ export function DocumentAiChatPanel({
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    if (!rawQuestion) {
+    if (fromComposer) {
       setQuestion("");
     }
     setSending(true);
 
     try {
-      const { data } = await aiApi.chatWithDocument(documentId, {
+      const { data } = await aiApi.chatWithDocument(requestDocId, {
         question: trimmed,
       });
+      if (activeDocIdRef.current !== requestDocId) return;
 
       const assistantMsg: ChatMessageItem = {
         id: `ai-${Date.now()}`,
@@ -224,6 +240,11 @@ export function DocumentAiChatPanel({
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (error) {
+      if (activeDocIdRef.current !== requestDocId) return;
+      if (fromComposer) {
+        setQuestion((prev) => (prev.trim() ? prev : trimmed));
+      }
+
       const msg =
         error instanceof ApiError
           ? error.message
@@ -246,6 +267,7 @@ export function DocumentAiChatPanel({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void handleSendQuestion();
@@ -286,7 +308,7 @@ export function DocumentAiChatPanel({
             trích dẫn số trang chính xác.
           </p>
           <Button size="sm" className="mt-4" asChild>
-            <Link href="/login">
+            <Link href={loginRedirectHref}>
               <LogIn className="h-3.5 w-3.5" />
               Đăng nhập ngay
             </Link>
@@ -397,7 +419,10 @@ export function DocumentAiChatPanel({
     return (
       <div className="flex h-[540px] flex-col">
         {/* Khung hội thoại cuộn */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        <div
+          ref={chatContainerRef}
+          className="flex-1 space-y-4 overflow-y-auto p-4"
+        >
           {messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
@@ -475,6 +500,16 @@ export function DocumentAiChatPanel({
                               {children}
                             </strong>
                           ),
+                          a: ({ href, children }) => (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800"
+                            >
+                              {children}
+                            </a>
+                          ),
                           code: ({ children }) => (
                             <code className="rounded bg-slate-200/70 px-1 py-0.5 font-mono text-[0.85em] text-slate-800">
                               {children}
@@ -525,8 +560,6 @@ export function DocumentAiChatPanel({
               </div>
             </div>
           )}
-
-          <div ref={messagesEndRef} />
         </div>
 
         {/* Thanh nhập câu hỏi */}

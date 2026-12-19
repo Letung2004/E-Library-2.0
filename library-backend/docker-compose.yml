@@ -32,14 +32,21 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-changeme_db_password}
       JWT_SECRET: ${JWT_SECRET}
       SPRING_PROFILES_ACTIVE: prod
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
+      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-flash-lite-latest}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
+      GEMINI_EMBEDDING_DIMENSIONS: ${GEMINI_EMBEDDING_DIMENSIONS:-768}
+      AI_VECTOR_STORE_DIR: ${AI_VECTOR_STORE_DIR:-vector-store}
     ports:
       - "8080:8080"
     volumes:
       - ./uploads:/app/uploads
       - ./logs:/app/logs
+      - ./vector-store:/app/vector-store
     restart: unless-stopped
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8080/actuator/health" ]
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/api/actuator/health" ]
       interval: 30s
       timeout: 10s
       retries: 3

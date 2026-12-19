@@ -4,6 +4,14 @@ const BACKEND_API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api"
 ).replace(/\/+$/, "");
 
+const SAFE_INLINE_MIMES: ReadonlySet<string> = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ fileName: string }> }
@@ -38,10 +46,32 @@ export async function GET(
     }
 
     const responseHeaders = new Headers();
-    const contentType =
+    const rawContentType =
       upstreamResponse.headers.get("content-type") || "application/octet-stream";
-    responseHeaders.set("Content-Type", contentType);
-    responseHeaders.set("Content-Disposition", "inline");
+    const normalizedMime = rawContentType.split(";")[0].trim().toLowerCase();
+    const isSafeInline = SAFE_INLINE_MIMES.has(normalizedMime);
+
+    responseHeaders.set(
+      "Content-Type",
+      isSafeInline ? normalizedMime : "application/octet-stream"
+    );
+    responseHeaders.set(
+      "Content-Disposition",
+      isSafeInline
+        ? "inline"
+        : `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+    );
+    responseHeaders.set("X-Content-Type-Options", "nosniff");
+
+    if (!isSafeInline || normalizedMime.startsWith("image/")) {
+      responseHeaders.set("Content-Security-Policy", "sandbox");
+    } else {
+      // Chặn thực thi script cho PDF inline nhưng không bật sandbox opaque origin làm hỏng trình xem PDF mặc định
+      responseHeaders.set(
+        "Content-Security-Policy",
+        "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'self'"
+      );
+    }
 
     const passThroughHeaders = [
       "content-length",
