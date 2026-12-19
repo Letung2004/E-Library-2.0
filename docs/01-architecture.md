@@ -1,6 +1,6 @@
 # 01. Kiến trúc Hệ thống & Thiết kế Kỹ thuật — E-Library 2.0
 
-> **Phiên bản:** 2.0 (Phase 1 — Core System)  
+> **Phiên bản:** 2.0 (Phase 1 Core System + Phase 2 AI/RAG MVP)  
 > **Điều hướng tài liệu:** [Trang chủ README](../README.md) · **01. Kiến trúc** · [02. Cơ sở dữ liệu & ERD](./02-database-erd.md) · [03. API Reference](./03-api-reference.md) · [04. Kiểm thử & QA](./04-testing-qa.md) · [05. Cài đặt & Triển khai](./05-deployment.md) · [06. Nhật ký & Lộ trình](./06-changelog-and-roadmap.md)
 
 ---
@@ -46,15 +46,18 @@ flowchart LR
 
     subgraph Backend["library-backend (Spring Boot 3.2.12 - Port 8080/api)"]
         SecFilter["Spring Security 6 & JwtAuthenticationFilter"]
-        Controllers["REST Controllers (28 Endpoints + GlobalExceptionHandler)"]
+        Controllers["REST Controllers (31 Endpoints + GlobalExceptionHandler)"]
         Services["Business Services (@Transactional + @Cacheable)"]
+        AiModule["AI RAG Module (PdfTextExtractor, TextChunker, VectorStore, GeminiClient)"]
         Cache["In-Memory Cache (ConcurrentMapCacheManager - 5 vùng)"]
         Repos["Spring Data JPA (Repositories + JOIN FETCH)"]
     end
 
-    subgraph Storage["Tầng Lưu trữ"]
+    subgraph Storage["Tầng Lưu trữ & Dịch vụ Ngoài"]
         MySQL[("MySQL 8.0 (elibrary_db - Port 3306)")]
         Uploads[("Local File Storage (library-backend/uploads/)")]
+        VecStore[("JSON Vector Store (library-backend/vector-store/)")]
+        GeminiAPI["Google Gemini Developer API (v1beta)"]
     end
 
     UI --> AppRouter
@@ -64,6 +67,11 @@ flowchart LR
     ViewProxy -- "Server-to-Server Stream (Forward Range Header)" --> SecFilter
     SecFilter --> Controllers
     Controllers --> Services
+    Controllers --> AiModule
+    AiModule --> Services
+    AiModule --> Uploads
+    AiModule <--> VecStore
+    AiModule <--> GeminiAPI
     Services <--> Cache
     Services --> Repos
     Services -- "UUID_filename" --> Uploads
@@ -94,7 +102,8 @@ com.example.elibrary
 ├── user/                                  # Hồ sơ Độc giả & Quản trị Người dùng (controller, service, repository, model, dto, mapper)
 ├── category/                              # Quản lý Danh mục tài liệu (controller, service, repository, model, dto, mapper)
 ├── document/                              # Quản lý Tài liệu, Yêu thích & Hành vi đọc/tải (controller, service, repository, model, dto, mapper)
-└── report/                                # Thống kê Dashboard & Xuất báo cáo CSV (controller, service, repository, model, dto)
+├── report/                                # Thống kê Dashboard & Xuất báo cáo CSV (controller, service, repository, model, dto)
+└── ai/                                    # Phase 2: Hỏi đáp tài liệu RAG với Gemini API (config, controller, service, dto)
 ```
 
 ```mermaid
@@ -110,14 +119,15 @@ flowchart TD
     Ctrl -. "Ngoại lệ nghiệp vụ / Validation" .-> ExHandler["common.exception.GlobalExceptionHandler (ErrorResponse / ValidationErrorResponse)"]
 ```
 
-| Phân hệ (`com.example.elibrary.*`) | Trách nhiệm Kỹ thuật & Nghiệp vụ | Thành phần Thực tế (66 file `main`) |
+| Phân hệ (`com.example.elibrary.*`) | Trách nhiệm Kỹ thuật & Nghiệp vụ | Thành phần Thực tế (82 file `main`) |
 | :--- | :--- | :--- |
-| **`common`** *(20 files)* | Cấu hình bảo mật/CORS/Swagger/Cache/Seed data, bộ lọc JWT HS256, lưu trữ tệp vật lý, wrapper `ApiResponse<T>` và bắt lỗi toàn cục (`400`, `401`, `403`, `404`, `409`, `413`, `500`) | `common.config` (`SecurityConfig`, `CorsConfig`, `CacheConfig`, `OpenApiConfig`, `DataInitializer`), `common.security` (`JwtProperties`, `JwtTokenProvider`, `JwtAuthenticationFilter`, `CustomUserDetailsService`), `common.storage` (`FileStorageProperties`, `FileStorageService`), `common.dto` (`ApiResponse`), `common.constants` (`AppConstants`), `common.exception` (`GlobalExceptionHandler` + 6 lớp lỗi) |
+| **`common`** *(21 files)* | Cấu hình bảo mật/CORS/Swagger/Cache/Seed data, bộ lọc JWT HS256, lưu trữ tệp vật lý, wrapper `ApiResponse<T>` và bắt lỗi toàn cục (`400`, `401`, `403`, `404`, `409`, `413`, `500`, `502`, `503`) | `common.config` (`SecurityConfig`, `CorsConfig`, `CacheConfig`, `OpenApiConfig`, `DataInitializer`), `common.security` (`JwtProperties`, `JwtTokenProvider`, `JwtAuthenticationFilter`, `CustomUserDetailsService`), `common.storage` (`FileStorageProperties`, `FileStorageService`), `common.dto` (`ApiResponse`), `common.constants` (`AppConstants`), `common.exception` (`GlobalExceptionHandler` + `AiServiceException` & 6 lớp lỗi) |
 | **`auth`** *(6 files)* | Đăng nhập bằng `username` hoặc `email`, cấp phát JWT, đăng ký tài khoản Độc giả và đổi mật khẩu cá nhân | `AuthController`, `AuthService`, `LoginRequest`, `RegisterRequest`, `AuthResponse`, `PasswordChangeRequest` |
 | **`user`** *(11 files)* | Quản lý hồ sơ cá nhân (`/users/me`) và quản trị danh sách, vai trò, trạng thái tài khoản (`/admin/users/**`) | `UserController`, `AdminController`, `UserService`, `UserRepository`, `User`, `Role`, `UserStatus`, `UserDto`, `UserProfileUpdateRequest`, `AdminUserUpdateRequest`, `UserMapper` |
 | **`category`** *(7 files)* | CRUD danh mục tài liệu, kiểm tra ràng buộc `409 Conflict` khi danh mục đang chứa tài liệu và truy vấn thống kê theo thời gian | `CategoryController`, `CategoryService`, `CategoryRepository`, `Category`, `CategoryDto`, `CategoryCreateUpdateRequest`, `CategoryMapper` |
 | **`document`** *(15 files)* | CRUD tài liệu & upload multipart (PDF + ảnh bìa), tải/xem/preview luồng byte, danh sách yêu thích và thực thể lịch sử tương tác (`VIEW`/`DOWNLOAD`) | `DocumentController`, `DocumentService`, `FavoriteService`, `DocumentRepository`, `FavoriteDocumentRepository`, `UserActionRepository`, `Document`, `FavoriteDocument`, `FavoriteDocumentId`, `UserAction`, `ActionType`, `DocumentDto`, `DocumentCreateRequest`, `DocumentUpdateRequest`, `DocumentMapper` |
 | **`report`** *(6 files)* | Tổng hợp số liệu Dashboard và xuất báo cáo CSV có UTF-8 BOM cho người dùng & tài liệu theo danh mục | `ReportController`, `ReportService`, `ReportRepository`, `Report`, `DashboardStatsDto`, `CategoryDocumentCountDto` |
+| **`ai`** *(15 files)* | Trích xuất văn bản PDF theo trang (`PDFBox 2.0.32`), chia chunk sliding window, lưu Vector Store JSON (`vector-store/doc-{id}.json`) & cosine similarity, gọi Gemini REST API (`gemini-embedding-001`, `gemini-flash-lite-latest`) | `ai.config` (`GeminiProperties`, `AiRestClientConfig`), `ai.controller` (`AiDocumentController`), `ai.service` (`PdfTextExtractorService`, `TextChunkerService`, `VectorStoreService`, `GeminiClientService`, `RagChatService`), `ai.dto` (`ChatRequest`, `ChatResponse`, `CitationDto`, `IngestResponse`, `IndexStatusResponse`, `DocumentChunk`, `DocumentVectorIndex`) |
 
 **Chiến lược Bộ nhớ đệm (`CacheConfig`):**
 - Sử dụng `ConcurrentMapCacheManager` quản lý **5 vùng cache**: `documents`, `categories`, `users`, `dashboardStats`, `reports`.

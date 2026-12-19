@@ -52,13 +52,15 @@ coverage/
 *.key
 
 # ==========================================
-# Logs & Runtime User Uploads
+# Logs, Runtime User Uploads & AI Vector Store
 # ==========================================
 logs/
 **/logs/
 *.log
 uploads/
 **/uploads/
+vector-store/
+**/vector-store/
 
 # ==========================================
 # IDEs & OS

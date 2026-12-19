@@ -67,6 +67,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/documents/**", "/categories/**").hasRole("QUAN_TRI_VIEN")
                 .requestMatchers("/admin/**", "/reports/**").hasRole("QUAN_TRI_VIEN")
 
+                // 3b. Phase 2 AI RAG endpoints (Admin-only ingest; authenticated users for status & chat)
+                .requestMatchers(HttpMethod.POST, "/ai/documents/*/ingest").hasRole("QUAN_TRI_VIEN")
+                .requestMatchers("/ai/**").authenticated()
+
                 // 4. Public read / download / view / preview endpoints
                 .requestMatchers(HttpMethod.GET, "/documents/**", "/categories", "/categories/**").permitAll()
 

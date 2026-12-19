@@ -129,6 +129,15 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "File Storage Error", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(AiServiceException.class)
+    public ResponseEntity<ErrorResponse> handleAiServiceException(AiServiceException ex,
+                                                                  HttpServletRequest request) {
+        HttpStatus status = ex.getStatus() != null ? ex.getStatus() : HttpStatus.SERVICE_UNAVAILABLE;
+        String errorTitle = status == HttpStatus.BAD_GATEWAY ? "AI Upstream Error" : "AI Service Unavailable";
+        log.warn("AI service error [{} - {}]: {}", status.value(), request.getRequestURI(), ex.getMessage());
+        return buildErrorResponse(status, errorTitle, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex,
                                                                 HttpServletRequest request) {

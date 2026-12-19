@@ -21,13 +21,23 @@ import { cn } from "@/lib/utils";
 interface DocumentViewerProps {
   title: string;
   fileUrl: string | null;
+  targetPage?: number | null;
 }
 
-export function DocumentViewer({ title, fileUrl }: DocumentViewerProps) {
+export function DocumentViewer({
+  title,
+  fileUrl,
+  targetPage,
+}: DocumentViewerProps) {
   const inlineUrl = getInlineViewUrl(fileUrl);
   const directViewUrl = getDirectBackendViewUrl(fileUrl);
   const downloadUrl = getDownloadUrl(fileUrl);
   const mediaKind = getDocumentMediaKind(fileUrl);
+
+  const iframeSrc =
+    mediaKind === "pdf" && inlineUrl && targetPage && targetPage > 0
+      ? `${inlineUrl}#page=${targetPage}`
+      : inlineUrl;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [frameLoading, setFrameLoading] = useState(true);
@@ -166,7 +176,7 @@ export function DocumentViewer({ title, fileUrl }: DocumentViewerProps) {
             </div>
           )}
           <iframe
-            src={inlineUrl}
+            src={iframeSrc ?? undefined}
             title={`Xem tài liệu: ${title}`}
             onLoad={() => setFrameLoading(false)}
             className="h-full w-full border-0"

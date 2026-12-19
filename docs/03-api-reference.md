@@ -1,6 +1,6 @@
 # 03. Tài liệu Tham chiếu REST API — E-Library 2.0
 
-> **Base URL:** `http://localhost:8080/api` · **Tổng số Endpoints:** `28` (`23` JSON + `5` Raw Stream/HTML/CSV)  
+> **Base URL:** `http://localhost:8080/api` · **Tổng số Endpoints:** `31` (`26` JSON + `5` Raw Stream/HTML/CSV)  
 > **Điều hướng tài liệu:** [Trang chủ README](../README.md) · [01. Kiến trúc](./01-architecture.md) · [02. Cơ sở dữ liệu & ERD](./02-database-erd.md) · **03. API Reference** · [04. Kiểm thử & QA](./04-testing-qa.md) · [05. Cài đặt & Triển khai](./05-deployment.md) · [06. Nhật ký & Lộ trình](./06-changelog-and-roadmap.md)
 
 ---
@@ -292,6 +292,49 @@ flowchart TD
     }
   ],
   "timestamp": "2026-12-17T22:00:00",
+  "path": null
+}
+```
+
+---
+
+### 3.7. Domain 7 (Phase 2): Trợ lý Hỏi đáp AI RAG (`AiDocumentController` — `/api/ai/documents`)
+
+| # | Method | Endpoint | Quyền | Mã trả về & Kiểu Phản hồi | Mô tả Nghiệp vụ |
+| :-: | :---: | :--- | :---: | :--- | :--- |
+| 29 | `GET` | `/api/ai/documents/{documentId}/status` | `Authenticated` | `200` · `ApiResponse<IndexStatusResponse>` | Kiểm tra trạng thái sẵn sàng AI của tài liệu (`pdfSupported`, `indexed`, `aiConfigured`, `totalPages`, `totalChunks`, `indexedAt`) |
+| 30 | `POST` | `/api/ai/documents/{documentId}/ingest` | `QUAN_TRI_VIEN` | `200` · `ApiResponse<IngestResponse>` | Trích xuất từng trang PDF (`PDFBox`), chia chunk, gọi Gemini Embedding API (`gemini-embedding-001`) và lưu vào Vector Store JSON (`vector-store/doc-{id}.json`). Trả `400` nếu không phải PDF hoặc PDF scan ảnh không chữ; `503` nếu thiếu `GEMINI_API_KEY`. |
+| 31 | `POST` | `/api/ai/documents/{documentId}/chat` | `Authenticated` | `200` · `ApiResponse<ChatResponse>` | Nhận `@Valid ChatRequest` (`question` 1–2000 ký tự, `topK` tùy chọn 1–10), tìm Top-K đoạn tương đồng bằng cosine similarity, gọi `gemini-flash-lite-latest` và trả về `answer` kèm `citations` (`pageNumber`, `chunkIndex`, `snippet`, `score`). Trả `409 Conflict` nếu tài liệu chưa được ingest. |
+
+**Mẫu Request Body — `POST /api/ai/documents/{documentId}/chat` (`@Valid ChatRequest`):**
+```json
+{
+  "question": "Kiến trúc phân lớp của hệ thống được tổ chức như thế nào?",
+  "topK": 5
+}
+```
+
+**Mẫu Response — `POST /api/ai/documents/{documentId}/chat`:**
+```json
+{
+  "success": true,
+  "message": null,
+  "data": {
+    "documentId": 1,
+    "question": "Kiến trúc phân lớp của hệ thống được tổ chức như thế nào?",
+    "answer": "Hệ thống áp dụng kiến trúc phân lớp nghiêm ngặt Controller -> Service -> Repository [Trang 5].",
+    "citations": [
+      {
+        "pageNumber": 5,
+        "chunkIndex": 2,
+        "snippet": "Kiến trúc phân lớp nghiêm ngặt yêu cầu tách biệt hoàn toàn giữa tầng điều khiển Controller...",
+        "score": 0.9123
+      }
+    ],
+    "model": "gemini-2.5-flash",
+    "timestamp": "2026-12-18T20:30:00"
+  },
+  "timestamp": "2026-12-18T20:30:00",
   "path": null
 }
 ```

@@ -7,9 +7,12 @@ import {
   ArrowLeft,
   BookOpen,
   Calendar,
+  Columns2,
   Download,
   Eye,
+  FileText,
   Heart,
+  Sparkles,
   Tag,
   User as UserIcon,
 } from "lucide-react";
@@ -18,7 +21,12 @@ import type { DocumentDto } from "@/types";
 import { documentApi } from "@/services/document.api";
 import { ApiError } from "@/lib/api-client";
 import { useAuth } from "@/contexts/auth-context";
-import { getCoverImageUrl, getDownloadUrl } from "@/lib/document-url";
+import {
+  getCoverImageUrl,
+  getDocumentMediaKind,
+  getDownloadUrl,
+} from "@/lib/document-url";
+import { DocumentAiChatPanel } from "@/components/features/documents/document-ai-chat";
 import { DocumentViewer } from "@/components/features/documents/document-viewer";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
@@ -39,6 +47,10 @@ export default function DocumentDetailPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [imgError, setImgError] = useState(false);
   const [togglingFav, setTogglingFav] = useState(false);
+  const [rightPaneMode, setRightPaneMode] = useState<"viewer" | "ai" | "split">(
+    "viewer"
+  );
+  const [targetPage, setTargetPage] = useState<number | null>(null);
 
   const viewerRef = useRef<HTMLDivElement | null>(null);
 
@@ -104,6 +116,19 @@ export default function DocumentDetailPage() {
     viewerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  const handleOpenAiChat = () => {
+    setRightPaneMode((prev) => (prev === "ai" ? "split" : "ai"));
+    viewerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleSelectCitationPage = (pageNumber: number) => {
+    setTargetPage(pageNumber);
+    if (rightPaneMode === "ai") {
+      setRightPaneMode("split");
+    }
+    viewerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   if (loading) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -160,6 +185,7 @@ export default function DocumentDetailPage() {
 
   const coverUrl = getCoverImageUrl(document.coverImageUrl);
   const downloadUrl = getDownloadUrl(document.fileUrl);
+  const isPdfFile = getDocumentMediaKind(document.fileUrl) === "pdf";
   const favorited = isFavorited(document.documentId);
 
   return (
@@ -300,6 +326,22 @@ export default function DocumentDetailPage() {
                   {favorited ? "Bỏ yêu thích" : "Thêm vào yêu thích"}
                 </Button>
               </div>
+
+              {isPdfFile && (
+                <Button
+                  type="button"
+                  variant={rightPaneMode !== "viewer" ? "secondary" : "outline"}
+                  size="default"
+                  onClick={handleOpenAiChat}
+                  className={cn(
+                    "w-full border-indigo-200 text-indigo-700 hover:bg-indigo-50",
+                    rightPaneMode !== "viewer" && "bg-indigo-50"
+                  )}
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Hỏi đáp AI với tài liệu
+                </Button>
+              )}
             </div>
 
             {/* Description */}
@@ -315,9 +357,87 @@ export default function DocumentDetailPage() {
           </CardContent>
         </Card>
 
-        {/* Right Column: Spacious Embedded Document Viewer */}
-        <div ref={viewerRef} className="scroll-mt-20 lg:col-span-8">
-          <DocumentViewer title={document.title} fileUrl={document.fileUrl} />
+        {/* Right Column: Spacious Embedded Document Viewer + AI RAG Panel */}
+        <div ref={viewerRef} className="scroll-mt-20 space-y-4 lg:col-span-8">
+          {isPdfFile && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-3 py-2 shadow-xs">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={rightPaneMode === "viewer" ? "default" : "ghost"}
+                  onClick={() => setRightPaneMode("viewer")}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Trình xem PDF
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={rightPaneMode === "ai" ? "default" : "ghost"}
+                  onClick={() => setRightPaneMode("ai")}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Hỏi đáp AI
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={rightPaneMode === "split" ? "default" : "ghost"}
+                  onClick={() => setRightPaneMode("split")}
+                  className="hidden sm:inline-flex"
+                >
+                  <Columns2 className="h-3.5 w-3.5" />
+                  Xem song song
+                </Button>
+              </div>
+
+              {targetPage && (
+                <span className="text-xs font-medium text-indigo-600">
+                  Đang mở trích dẫn tại Trang {targetPage}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-4",
+              isPdfFile && rightPaneMode === "split" && "xl:grid-cols-12"
+            )}
+          >
+            {(rightPaneMode === "viewer" ||
+              rightPaneMode === "split" ||
+              !isPdfFile) && (
+              <div
+                className={cn(
+                  isPdfFile && rightPaneMode === "split" && "xl:col-span-7"
+                )}
+              >
+                <DocumentViewer
+                  title={document.title}
+                  fileUrl={document.fileUrl}
+                  targetPage={targetPage}
+                />
+              </div>
+            )}
+
+            {isPdfFile &&
+              (rightPaneMode === "ai" || rightPaneMode === "split") && (
+                <div
+                  className={cn(
+                    rightPaneMode === "split" && "xl:col-span-5"
+                  )}
+                >
+                  <DocumentAiChatPanel
+                    documentId={document.documentId}
+                    documentTitle={document.title}
+                    isPdfFile={isPdfFile}
+                    onSelectPage={handleSelectCitationPage}
+                  />
+                </div>
+              )}
+          </div>
         </div>
       </div>
     </div>

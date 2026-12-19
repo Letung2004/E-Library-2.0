@@ -71,7 +71,29 @@ APP_INIT_READER_PASSWORD=reader123
 
 # --- Swagger UI ---
 SWAGGER_ENABLED=true
+
+# --- Phase 2: AI RAG (Google Gemini API) ---
+# Tạo API Key miễn phí tại https://aistudio.google.com/apikey (KHÔNG commit key thật lên Git)
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+GEMINI_CHAT_MODEL=gemini-flash-lite-latest
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+GEMINI_EMBEDDING_DIMENSIONS=768
+GEMINI_CONNECT_TIMEOUT_MS=15000
+GEMINI_READ_TIMEOUT_MS=120000
+AI_VECTOR_STORE_DIR=vector-store
+AI_RAG_CHUNK_SIZE=1000
+AI_RAG_CHUNK_OVERLAP=200
+AI_RAG_DEFAULT_TOP_K=5
+AI_RAG_MIN_SIMILARITY_SCORE=0.25
+AI_RAG_EMBED_BATCH_SIZE=50
 ```
+
+> [!TIP]
+> **Kích hoạt tính năng Hỏi đáp AI (RAG):**
+> 1. Đăng nhập [Google AI Studio](https://aistudio.google.com/apikey) để tạo `GEMINI_API_KEY` và điền vào `library-backend/.env`.
+> 2. Nếu để trống `GEMINI_API_KEY`, toàn bộ hệ thống cốt lõi (Phase 1) vẫn hoạt động bình thường; riêng các API `/api/ai/**` sẽ trả về `503 Service Unavailable` kèm thông báo hướng dẫn cấu hình.
+> 3. Thư mục `AI_VECTOR_STORE_DIR` (`vector-store/`) lưu chỉ mục JSON theo từng tài liệu và đã được thêm vào `.gitignore`.
 
 ### 2.2. Khởi chạy Container `elibrary-mysql`
 
